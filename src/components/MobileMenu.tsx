@@ -22,7 +22,7 @@ export function MobileMenu({
       id="mobile-menu"
       aria-label="Mobile menu"
       aria-hidden={!isOpen}
-      className={`fixed inset-0 z-[70] flex flex-col justify-start gap-1.5 bg-[rgba(8,9,8,0.92)] px-6 pt-[84px] pb-10 backdrop-blur-[4px] backdrop-saturate-150 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[821px]:hidden ${
+      className={`fixed inset-0 z-[70] flex flex-col justify-start gap-1.5 bg-[rgba(8,9,8,0.92)] px-6 pt-[84px] pb-10 backdrop-blur-[4px] backdrop-saturate-150 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[640px]:hidden ${
         isOpen ? 'pointer-events-auto visible opacity-100' : 'pointer-events-none invisible opacity-0'
       }`}
     >

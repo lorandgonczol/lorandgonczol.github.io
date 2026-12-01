@@ -31,7 +31,7 @@ export function CvModal({ isOpen, onClose }: CvModalProps) {
 
       <div className="cv-scroll grid max-h-[90vh] w-full max-w-[1120px] grid-cols-12 gap-[6px] overflow-y-auto">
         {/* Left Column */}
-        <div className="col-span-12 flex flex-col gap-[6px] min-[821px]:col-span-6">
+        <div className="col-span-12 flex flex-col gap-[6px] min-[740px]:col-span-6">
           {/* Current Role */}
           <section className="flex flex-1 flex-col justify-between rounded-[14px] bg-[#b8e8eb] p-6 text-[#080908] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]">
             <div>
@@ -79,7 +79,7 @@ export function CvModal({ isOpen, onClose }: CvModalProps) {
         </div>
 
         {/* Right Column */}
-        <div className="col-span-12 flex flex-col gap-[6px] min-[821px]:col-span-6">
+        <div className="col-span-12 flex flex-col gap-[6px] min-[740px]:col-span-6">
           {/* Bartlett Hero */}
           <section className="flex flex-1 flex-col justify-between rounded-[14px] bg-black p-6 text-[#f4f4f2] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]">
             <div>

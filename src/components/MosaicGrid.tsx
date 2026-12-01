@@ -33,6 +33,8 @@ interface MosaicGridProps {
   isPhoneLandscape: boolean;
   onHeroHeightChange?: (height: number) => void;
   onReservedRectChange?: (rect: ReservedRect | null) => void;
+  isTouchFlat?: boolean;
+  isParallaxEnabled?: boolean;
 }
 
 interface CoverFlowCardLayout extends TileRect {
@@ -237,6 +239,8 @@ interface ArchitecturalPlateProps {
   isShortTile: boolean;
   onToggleCategory: (category: string) => void;
   onHoverProjectButton: (category: string | null) => void;
+  isFlatRevealed?: boolean;
+  isParallaxEnabled?: boolean;
 }
 
 function ArchitecturalPlate({
@@ -253,6 +257,8 @@ function ArchitecturalPlate({
   isShortTile,
   onToggleCategory,
   onHoverProjectButton,
+  isFlatRevealed = false,
+  isParallaxEnabled = false,
 }: ArchitecturalPlateProps) {
   const { resolveAssetSrc, hasLocalAssets, markServerAssetLoaded } = useLocalAssets();
   const resolvedFullSrc = resolveAssetSrc(item.src);
@@ -280,8 +286,18 @@ function ArchitecturalPlate({
   const useDarkText = !isDarkRgb(effectiveColor) && !isActive;
   const catStyle = item.caption ? getCategoryColor(item.caption, useDarkText) : null;
   const canShowPill = showCategoryPill && (item.tier === 'hero' || item.tier === 'x');
-  const pillVisible = canShowPill && isHovered && !isActive && !isDimmed && !hideAllCaptions;
+  const pillVisible = canShowPill && (isHovered || isFlatRevealed) && !isActive && !isDimmed && !hideAllCaptions;
   const isDarkenedInZoom = isDimmed && !isHovered;
+  const parallaxImgClass =
+    isParallaxEnabled && !isActive
+      ? item.tier === 'hero'
+        ? 'parallax-hero-img'
+        : item.tier === 'x'
+          ? 'parallax-x-img'
+          : item.tier === 'l'
+            ? 'parallax-l-img'
+            : ''
+      : '';
 
   return (
     <div
@@ -387,7 +403,7 @@ function ArchitecturalPlate({
           }}
           className={`relative z-20 block h-full w-full pointer-events-none ${
             isActive ? 'object-contain' : 'object-cover object-center'
-          }`}
+          } ${parallaxImgClass}`}
         />
       )}
 
@@ -543,6 +559,8 @@ export function MosaicGrid({
   isPhoneLandscape,
   onHeroHeightChange,
   onReservedRectChange,
+  isTouchFlat = false,
+  isParallaxEnabled = false,
 }: MosaicGridProps) {
   const { portfolioItems, resolveAssetSrc } = useLocalAssets();
   const pLogoSrc = useMemo(() => resolveAssetSrc('images/P_logo.svg'), [resolveAssetSrc]);
@@ -702,8 +720,8 @@ export function MosaicGrid({
     return () => ro.disconnect();
   }, []);
 
-  // When Cover Flow is open on wide screens, title tile collapses to 1 row (56px)
-  const cfTopOffset = !isPhoneLandscape && viewportSize.w > 820 ? 64 : 0;
+  // When Cover Flow is open in full-site mode (>= 640px), title tile collapses to 1 row (56px)
+  const cfTopOffset = viewportSize.w >= 620 ? 64 : 0;
 
   // Apply live continuous transforms ONLY to cards in a single row (other rows remain 100% untouched)
   const applySingleRowLayout = useCallback(
@@ -1047,8 +1065,8 @@ export function MosaicGrid({
 
       row.items.forEach((it, itemIdx) => {
         if (activeId === it.id) {
-          const maxW = W <= 820 ? W : W * 0.86;
-          const maxH = W <= 820 ? H : H * 0.86;
+          const maxW = W < 620 ? W : W * 0.86;
+          const maxH = W < 620 ? H : H * 0.86;
           let zw = maxW;
           let zh = zw / it.ratio;
           if (zh > maxH) {
@@ -1094,9 +1112,8 @@ export function MosaicGrid({
     const H = viewportSize.h;
     if (W <= 0 || H <= 0) return { rects: [], heroHeight: null, reservedRect: null };
 
-    const isNarrow = W <= 820;
-    const landscapePhone = W > H && H <= 500;
-    const reserveTopSquare = !isNarrow && !landscapePhone;
+    const isNarrow = W < 620;
+    const reserveTopSquare = !isNarrow;
 
     if (
       !modelRef.current ||
@@ -1122,7 +1139,7 @@ export function MosaicGrid({
       modelRef.current,
       W,
       H,
-      isNarrow || landscapePhone ? null : activeId,
+      isNarrow ? null : activeId,
       activeCategory !== null ? baselineHeroCacheRef.current?.heroH : undefined
     );
     return { rects: res.rects, heroHeight: res.heroHeight, reservedRect: res.reservedRect };
@@ -1153,7 +1170,7 @@ export function MosaicGrid({
 
     const W = viewportSize.w;
     const H = viewportSize.h;
-    if (W <= 820 || H <= 0 || portfolioItems.length === 0) {
+    if (W < 620 || H <= 0 || portfolioItems.length === 0) {
       emitReserved(null);
       return;
     }
@@ -1196,7 +1213,7 @@ export function MosaicGrid({
       W,
       H,
       layoutSeed,
-      !isPhoneLandscape && W > 820
+      W >= 620
     );
     const baseRes = computeLayout(baseModel, W, H, null);
     if (baseRes.heroHeight !== null) {
@@ -1244,9 +1261,8 @@ export function MosaicGrid({
 
     const W = viewportSize.w;
     const H = viewportSize.h;
-    const isNarrow = W <= 820;
-    const landscapePhone = W > H && H <= 500;
-    if (!isNarrow && !landscapePhone) {
+    const isNarrow = W < 620;
+    if (!isNarrow) {
       return { x: r.x, y: r.y, w: r.w, h: r.h };
     }
 
@@ -1254,23 +1270,7 @@ export function MosaicGrid({
     const ratio = imgObj ? imgObj.ratio : r.w / Math.max(1, r.h);
     let targetW = W;
     let targetH = targetW / ratio;
-    if (landscapePhone) {
-      if (ratio >= 1.0) {
-        targetW = W;
-        targetH = targetW / ratio;
-        if (targetH > H) {
-          targetH = H;
-          targetW = targetH * ratio;
-        }
-      } else {
-        targetH = H;
-        targetW = targetH * ratio;
-        if (targetW > W) {
-          targetW = W;
-          targetH = targetW / ratio;
-        }
-      }
-    } else if (targetH > H) {
+    if (targetH > H) {
       targetH = H;
       targetW = targetH * ratio;
     }
@@ -1288,8 +1288,8 @@ export function MosaicGrid({
 
     const W = viewportSize.w;
     const H = viewportSize.h;
-    const isNarrow = W <= 820;
-    const landscapePhone = W > H && H <= 500;
+    const isNarrow = W < 620;
+    const landscapePhone = false;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animate = !reducedMotion;
 
@@ -1558,7 +1558,7 @@ export function MosaicGrid({
         if (
           activeId !== null ||
           performance.now() < isFlippingUntilRef.current ||
-          (hostRef.current && hostRef.current.clientWidth <= 820)
+          (hostRef.current && hostRef.current.clientWidth < 620)
         ) {
           return;
         }
@@ -1710,13 +1710,10 @@ export function MosaicGrid({
     };
   }, [activeItem, zoomedDisplayRect, viewportSize]);
 
-  const mosaicBoxClass = isPhoneLandscape
-    ? activeCategory !== null
-      ? 'mx-[6px] mt-[58px] mb-[6px] h-[calc(100dvh-64px)] w-[calc(100vw-12px)]'
-      : 'm-[6px] h-[calc(100dvh-12px)] w-[calc(100vw-12px)]'
-    : activeCategory !== null
-      ? 'mx-[6px] mt-[126px] mb-[6px] h-[calc(100dvh-132px)] w-[calc(100vw-12px)] min-[821px]:mt-[6px] min-[821px]:mb-[64px] min-[821px]:h-[calc(100dvh-70px)]'
-      : 'mx-[6px] mt-[68px] mb-[6px] h-[calc(100dvh-74px)] w-[calc(100vw-12px)] min-[821px]:m-[6px] min-[821px]:h-[calc(100dvh-12px)]';
+  const mosaicBoxClass =
+    activeCategory !== null
+      ? 'mx-[6px] mt-[126px] mb-[6px] h-[calc(100dvh-132px)] w-[calc(100vw-12px)] min-[640px]:mt-[6px] min-[640px]:mb-[64px] min-[640px]:h-[calc(100dvh-70px)]'
+      : 'mx-[6px] mt-[68px] mb-[6px] h-[calc(100dvh-74px)] w-[calc(100vw-12px)] min-[640px]:m-[6px] min-[640px]:h-[calc(100dvh-12px)]';
 
   const rowGap = 8;
   const cfAvailH = viewportSize.h > 0 ? Math.max(240, viewportSize.h - cfTopOffset) : 600;
@@ -1884,10 +1881,7 @@ export function MosaicGrid({
                 return;
               }
               const host = hostRef.current;
-              const isPhone =
-                Boolean(host) &&
-                (host!.clientWidth <= 820 ||
-                  (host!.clientWidth > host!.clientHeight && host!.clientHeight <= 500));
+              const isPhone = Boolean(host) && host!.clientWidth < 620;
               if (isPhone && activeId !== null) {
                 onSelectTile(null);
               } else {
@@ -1928,6 +1922,8 @@ export function MosaicGrid({
               isShortTile={isShortTile}
               onToggleCategory={onToggleCategory}
               onHoverProjectButton={setHoveredProjectCategory}
+              isFlatRevealed={isTouchFlat}
+              isParallaxEnabled={isParallaxEnabled && !isStacked}
             />
             <div
               ref={(el) => {

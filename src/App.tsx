@@ -7,6 +7,7 @@ import { MosaicGrid } from './components/MosaicGrid';
 import { TopBar } from './components/TopBar';
 import { LocalAssetsProvider, useLocalAssets } from './context/LocalAssetsContext';
 import { getCategoryColor, type ReservedRect } from './data/portfolio';
+import { useMotionParallax } from './hooks/useMotionParallax';
 
 function PortfolioShell() {
   const [layoutSeed, setLayoutSeed] = useState(0);
@@ -30,6 +31,8 @@ function PortfolioShell() {
     isDraggingFiles,
     openFolderPicker,
   } = useLocalAssets();
+
+  const { isFlat, isParallaxEnabled } = useMotionParallax(activeId !== null || isCvOpen);
 
   useEffect(() => {
     const mq = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
@@ -110,14 +113,15 @@ function PortfolioShell() {
         onToggleStack={handleToggleStack}
         onShuffle={handleShuffle}
         onResetZoom={handleResetZoom}
-        isPhoneLandscape={isPhoneLandscape}
+        isPhoneLandscape={false}
         heroTileHeight={heroTileHeight}
         reservedRect={reservedRect}
         isZoomed={activeId !== null}
+        isParallaxEnabled={isParallaxEnabled}
       />
 
       <MobileMenu
-        isOpen={isMenuOpen && !isPhoneLandscape}
+        isOpen={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
         onOpenCv={handleOpenCv}
         isStacked={isStacked}
@@ -129,11 +133,7 @@ function PortfolioShell() {
         <div
           role="region"
           aria-label={`Project ${activeCategory}`}
-          className={`nav-tile fixed right-[6px] left-[6px] z-[70] flex items-center justify-between rounded-[14px] bg-black px-4 text-[#f4f4f2] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)] sm:px-5 ${
-            isPhoneLandscape
-              ? 'top-[6px] h-[46px]'
-              : 'top-[68px] h-[52px] min-[821px]:top-auto min-[821px]:bottom-[6px]'
-          }`}
+          className="nav-tile fixed top-[68px] right-[6px] left-[6px] z-[70] flex h-[52px] items-center justify-between rounded-[14px] bg-black px-4 text-[#f4f4f2] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)] sm:px-5 min-[640px]:top-auto min-[640px]:bottom-[6px]"
         >
           <div className="flex min-w-0 items-center gap-3">
             <span
@@ -170,6 +170,8 @@ function PortfolioShell() {
         isPhoneLandscape={isPhoneLandscape}
         onHeroHeightChange={setHeroTileHeight}
         onReservedRectChange={setReservedRect}
+        isTouchFlat={isFlat}
+        isParallaxEnabled={isParallaxEnabled}
       />
 
       {(showInitialFolderLoader || showManualResync) && (
@@ -177,7 +179,7 @@ function PortfolioShell() {
           type="button"
           onClick={openFolderPicker}
           className={`lightbox-ctrl fixed right-4 z-[60] flex items-center gap-2.5 rounded-[14px] bg-black/90 px-4 py-2.5 text-xs font-medium whitespace-nowrap text-[#f4f4f2] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.24),0_10px_28px_rgba(0,0,0,0.55)] backdrop-blur-md transition-colors hover:bg-[#141614] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.48)] focus-visible:outline-2 focus-visible:outline-white ${
-            activeCategory !== null && !isPhoneLandscape ? 'bottom-4 min-[821px]:bottom-[66px]' : 'bottom-4'
+            activeCategory !== null ? 'bottom-4 min-[640px]:bottom-[66px]' : 'bottom-4'
           }`}
         >
           <FolderOpen className="h-4 w-4 text-white/80" />

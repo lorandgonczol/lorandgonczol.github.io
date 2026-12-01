@@ -16,6 +16,7 @@ interface TopBarProps {
   heroTileHeight: number;
   reservedRect?: ReservedRect | null;
   isZoomed: boolean;
+  isParallaxEnabled?: boolean;
 }
 
 export function TopBar({
@@ -30,6 +31,7 @@ export function TopBar({
   heroTileHeight,
   reservedRect = null,
   isZoomed,
+  isParallaxEnabled = false,
 }: TopBarProps) {
   const desktopHubRef = useRef<HTMLDivElement | null>(null);
   const { resolveAssetSrc, markServerAssetLoaded, hasLocalAssets } = useLocalAssets();
@@ -77,18 +79,18 @@ export function TopBar({
   }
 
   const hubSize = reservedRect
-    ? Math.max(148, Math.round(reservedRect.h))
-    : Math.max(148, Math.round(heroTileHeight));
+    ? Math.max(120, Math.round(reservedRect.h))
+    : Math.max(120, Math.round(heroTileHeight));
   const collapsedW = Math.min(680, Math.max(360, viewportW - 12));
   const tileW = isStacked ? collapsedW : reservedRect ? reservedRect.w : hubSize;
   const tileH = isStacked ? 56 : reservedRect ? reservedRect.h : hubSize;
   const navLeft = !isStacked && reservedRect ? 6 + reservedRect.x : Math.round((viewportW - tileW) / 2);
   const navTop = !isStacked && reservedRect ? 6 + reservedRect.y : 6;
   const isHubOpen = isHubHovered || isHubFocused || isTouchOpen;
-  const idleLogoH = isStacked ? 26 : Math.max(24, Math.min(54, Math.round(hubSize * 0.21)));
-  const iconSizePx = isStacked ? 16 : Math.max(15, Math.min(22, Math.round(hubSize * 0.088)));
-  const microLabelPx = isStacked ? 8.5 : Math.max(8.5, Math.min(10.5, Number((hubSize * 0.043).toFixed(1))));
-  const nameFontPx = isStacked ? 16 : Math.max(10, Math.min(18, Math.round(hubSize * 0.062)));
+  const idleLogoH = isStacked ? 26 : Math.max(22, Math.min(54, Math.round(hubSize * 0.21)));
+  const iconSizePx = isStacked ? 16 : Math.max(13, Math.min(22, Math.round(hubSize * 0.088)));
+  const microLabelPx = isStacked ? 8.5 : Math.max(7.5, Math.min(10.5, Number((hubSize * 0.043).toFixed(1))));
+  const nameFontPx = isStacked ? 16 : Math.max(9.5, Math.min(18, Math.round(hubSize * 0.062)));
 
   const renderLogoMark = (heightStyle?: number, className = 'h-[28px]') =>
     !logoImgFailed ? (
@@ -131,10 +133,10 @@ export function TopBar({
 
   return (
     <>
-      {/* Mobile / Narrow Top Bar (<= 820px) */}
+      {/* Mobile Portrait Top Bar (< 640px) */}
       <header
         id="top-bar"
-        className="fixed top-[6px] right-[6px] left-[6px] z-[80] flex h-[56px] gap-[6px] min-[821px]:hidden"
+        className="fixed top-[6px] right-[6px] left-[6px] z-[80] flex h-[56px] gap-[6px] min-[640px]:hidden"
       >
         <div
           onClick={onResetZoom}
@@ -151,7 +153,9 @@ export function TopBar({
         >
           {/* Delicate liquid glass ambient glow */}
           <div
-            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
+              isParallaxEnabled ? 'parallax-glass-glow' : ''
+            }`}
             style={{
               background:
                 'radial-gradient(circle at 18% 50%, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.012) 45%, transparent 72%)',
@@ -164,7 +168,9 @@ export function TopBar({
             </span>
           ) : (
             <div
-              className="relative z-30 flex items-center justify-start opacity-90"
+              className={`relative z-30 flex items-center justify-start opacity-90 ${
+                isParallaxEnabled ? 'parallax-logo-mark' : ''
+              }`}
               style={{
                 filter:
                   'brightness(0) invert(1) drop-shadow(0 0 5px rgba(255,255,255,0.24)) drop-shadow(0 1px 1.5px rgba(255,255,255,0.14))',
@@ -206,7 +212,7 @@ export function TopBar({
         </button>
       </header>
 
-      {/* Wide-Screen Centered Top Square Hub Tile (height & width match H tile height) */}
+      {/* Full-Site Centered Top Square Hub Tile (iPads, landscape/desktop mobile, laptops & desktops >= 640px) */}
       <nav
         ref={desktopHubRef}
         aria-label="Portfolio navigation"
@@ -226,7 +232,7 @@ export function TopBar({
           }
         }}
         onPointerDown={(e) => {
-          if (e.pointerType === 'touch' && !isHubOpen) {
+          if (e.pointerType !== 'mouse' && !isHubOpen) {
             e.preventDefault();
             setIsTouchOpen(true);
           }
@@ -237,7 +243,7 @@ export function TopBar({
           width: `${tileW}px`,
           height: `${tileH}px`,
         }}
-        className={`nav-tile fixed z-[80] hidden overflow-hidden rounded-[14px] select-none transition-[left,top,width,height,transform,opacity,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[821px]:block ${
+        className={`nav-tile fixed z-[80] hidden overflow-hidden rounded-[14px] select-none transition-[left,top,width,height,transform,opacity,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[640px]:block ${
           isZoomed
             ? 'pointer-events-none scale-95 opacity-0'
             : isHubOpen
@@ -254,7 +260,9 @@ export function TopBar({
         >
           {/* Delicate liquid glass ambient glow */}
           <div
-            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            className={`pointer-events-none absolute inset-0 rounded-[inherit] ${
+              isParallaxEnabled ? 'parallax-glass-glow' : ''
+            }`}
             style={{
               background:
                 'radial-gradient(circle at 50% 50%, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.015) 44%, transparent 70%)',
@@ -262,7 +270,9 @@ export function TopBar({
           />
           {/* Frosted white liquid glass logo mark using the logo from folder */}
           <div
-            className="relative z-30 flex items-center justify-center opacity-90 transition-transform duration-200"
+            className={`relative z-30 flex items-center justify-center opacity-90 transition-transform duration-200 ${
+              isParallaxEnabled && !isHubOpen ? 'parallax-logo-mark' : ''
+            }`}
             style={{
               filter:
                 'brightness(0) invert(1) drop-shadow(0 0 6px rgba(255,255,255,0.26)) drop-shadow(0 1px 1.5px rgba(255,255,255,0.16))',

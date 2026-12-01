@@ -363,7 +363,7 @@ export function buildGridModel(
   const totalWeight = weighted.reduce((s, it) => s + it.weight, 0);
   const screenRatio = W / Math.max(1, H);
   const density = minDim < 500 ? 8.5 : minDim < 900 ? 15 : 20;
-  const shouldReserve = reserveTopCenterSquare && W > 820 && items.length >= 4;
+  const shouldReserve = reserveTopCenterSquare && W >= 620 && items.length >= 4;
 
   const heroItems = weighted.filter((t) => t.tier === 'hero');
   const heroRatio = heroItems.length > 0 ? heroItems[0].ratio : 2.0;
@@ -371,12 +371,13 @@ export function buildGridModel(
 
   const minNeededCells = Math.ceil((weighted.length + (shouldReserve ? 4 : 0)) * 5.2);
   const targetCells = Math.max((weighted.length + (shouldReserve ? 2 : 0)) * density, minNeededCells, 220);
-  // Keep average column width >= ~22px on narrow viewports so 2-col tiles stay >= ~42px wide
+  // Keep average track size >= ~22px on narrow or short screens so 2-track tiles stay chunky
   const maxColsForWidth = Math.max(10, Math.floor((W + GAP) / 26));
+  const maxRowsForHeight = Math.max(10, Math.floor((H + GAP) / 24));
   const rawRows = Math.max(10, Math.round(Math.sqrt(targetCells / screenRatio)));
   const rawCols = Math.max(8, Math.round(rawRows * screenRatio));
   const cols = Math.min(rawCols, maxColsForWidth);
-  const rows = Math.max(rawRows, Math.ceil(minNeededCells / cols));
+  const rows = Math.max(Math.min(rawRows, maxRowsForHeight), Math.ceil(minNeededCells / cols));
 
   const cellW = (W - GAP * (cols - 1)) / cols;
   const cellH = (H - GAP * (rows - 1)) / rows;
@@ -391,9 +392,10 @@ export function buildGridModel(
   if (shouldReserve) {
     const estHeroAreaPx = TIER_WEIGHT.hero * unitsPerWeight * cellW * cellH;
     const estHeroH = Math.sqrt(estHeroAreaPx / Math.max(1.0, heroRatio));
+    const minSquareFloor = H < 520 ? 124 : 148;
     const desiredSquare = Math.max(
-      148,
-      Math.min(Math.min(W * 0.36, H * 0.42), targetSquarePx ?? estHeroH)
+      minSquareFloor,
+      Math.min(Math.min(W * 0.36, H * 0.44), targetSquarePx ?? estHeroH)
     );
     const holeCols = Math.max(2, Math.min(cols - 4, Math.round((desiredSquare + GAP) / (cellW + GAP))));
     const holeRows = Math.max(2, Math.min(rows - 4, Math.round((desiredSquare + GAP) / (cellH + GAP))));
@@ -1439,7 +1441,7 @@ export function computeLayout(
     return { rects: [], reservedRect: null, heroHeight: null };
   }
 
-  const isNarrowZoom = activeId !== null && W <= 820;
+  const isNarrowZoom = activeId !== null && W < 620;
   const activeTarget = activeId !== null ? placed.find((p) => p.id === activeId) ?? null : null;
 
   const colGaps: number[] = Array.from({ length: Math.max(0, cols - 1) }, (_, x) => {
@@ -1521,8 +1523,9 @@ export function computeLayout(
 
   let colSlices: Array<[number, number]> = [[0, cols]];
   let rowSlices: Array<[number, number]> = [[0, rows]];
+  const minSquareFloor = H < 520 ? 124 : 148;
   let squareSize = Math.round(
-    Math.max(148, Math.min(Math.min(W * 0.36, H * 0.42), fallbackHeroHeight ?? baseMeasuredHeroH))
+    Math.max(minSquareFloor, Math.min(Math.min(W * 0.36, H * 0.44), fallbackHeroHeight ?? baseMeasuredHeroH))
   );
 
   // Lock the top-center reserved slot to an exact centered square of side = squareSize

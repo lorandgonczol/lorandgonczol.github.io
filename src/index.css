@@ -69,12 +69,46 @@
   }
 }
 
+.parallax-hero-img {
+  transform: scale(1.028) translate3d(calc(var(--plx-x, 0) * 4.5px), calc(var(--plx-y, 0) * 4.5px), 0);
+  will-change: transform;
+}
+
+.parallax-x-img {
+  transform: scale(1.022) translate3d(calc(var(--plx-x, 0) * 3.2px), calc(var(--plx-y, 0) * 3.2px), 0);
+  will-change: transform;
+}
+
+.parallax-l-img {
+  transform: scale(1.016) translate3d(calc(var(--plx-x, 0) * 2px), calc(var(--plx-y, 0) * 2px), 0);
+  will-change: transform;
+}
+
+.parallax-logo-mark {
+  transform: translate3d(calc(var(--plx-x, 0) * 4.5px), calc(var(--plx-y, 0) * 3.5px), 0);
+  will-change: transform;
+}
+
+.parallax-glass-glow {
+  transform: translate3d(calc(var(--plx-x, 0) * -6px), calc(var(--plx-y, 0) * -6px), 0);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sky-star-mag1,
   .sky-star-mag2,
   .sky-star-mag3 {
     animation: none !important;
     opacity: 0.55;
+  }
+
+  .parallax-hero-img,
+  .parallax-x-img,
+  .parallax-l-img,
+  .parallax-logo-mark,
+  .parallax-glass-glow {
+    transform: none !important;
+    will-change: auto;
   }
 }
 
