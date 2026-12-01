@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import publicManifest, { type PublicImageEntry } from 'virtual:public-images-manifest';
 import {
   getBaseName,
   isTileFilename,
@@ -255,16 +256,55 @@ async function readDirectoryHandleFiles(dirHandle: FileSystemDirectoryHandle): P
   return files;
 }
 
+function buildItemsFromManifestEntries(entries: Array<string | PublicImageEntry>): PortfolioImage[] {
+  const result: PortfolioImage[] = [];
+  for (const entry of entries) {
+    const filename = typeof entry === 'string' ? entry : entry.filename;
+    if (!isTileFilename(filename)) continue;
+    const known = KNOWN_BY_CODE.get(getBaseName(filename).toUpperCase());
+    const { code, tier, caption } = parseTileMetadata(filename);
+    const w = (typeof entry !== 'string' && entry.w) || known?.w || 1600;
+    const h = (typeof entry !== 'string' && entry.h) || known?.h || 1200;
+    const ratio = w / Math.max(1, h);
+    const src = typeof entry === 'string' ? `images/${encodeURIComponent(filename)}` : entry.src;
+    const thumbSrc = typeof entry === 'string' ? undefined : entry.thumbSrc;
+    result.push({
+      id: result.length,
+      src,
+      thumbSrc,
+      alt: filename,
+      code,
+      w,
+      h,
+      ratio,
+      tier,
+      color: known?.color ?? 'rgb(72, 74, 78)',
+      isLight: known?.isLight ?? false,
+      caption,
+    });
+  }
+  return result;
+}
+
+const BUILD_TIME_ITEMS: PortfolioImage[] = buildItemsFromManifestEntries(
+  Array.isArray(publicManifest?.files) ? publicManifest.files : []
+);
+
 export function LocalAssetsProvider({ children }: { children: ReactNode }) {
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(() => new Map());
   const [localPortfolioItems, setLocalPortfolioItems] = useState<PortfolioImage[] | null>(null);
-  const [serverPortfolioItems, setServerPortfolioItems] = useState<PortfolioImage[] | null>(null);
+  const [serverPortfolioItems, setServerPortfolioItems] = useState<PortfolioImage[] | null>(() =>
+    BUILD_TIME_ITEMS.length > 0 ? BUILD_TIME_ITEMS : null
+  );
   const [serverLogoMap, setServerLogoMap] = useState<{
     logoFile?: string | null;
     projectLogos?: Record<string, string>;
-  }>({});
+  }>(() => ({
+    logoFile: publicManifest?.logoFile ?? null,
+    projectLogos: publicManifest?.projectLogos ?? {},
+  }));
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [hasServerAssets, setHasServerAssets] = useState(false);
+  const [hasServerAssets, setHasServerAssets] = useState(() => BUILD_TIME_ITEMS.length > 0);
   const [liveDirHandle, setLiveDirHandle] = useState<FileSystemDirectoryHandle | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -341,7 +381,7 @@ export function LocalAssetsProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  // Restore previously loaded local assets on mount, or load static manifest.json when hosted on GitHub Pages
+  // Restore previously loaded local assets on mount, or load manifest.json only if build-time manifest was empty
   useEffect(() => {
     let cancelled = false;
     void loadFilesFromDb().then(async (pairs) => {
@@ -351,11 +391,13 @@ export function LocalAssetsProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (BUILD_TIME_ITEMS.length > 0) return;
+
       try {
-        const res = await fetch('images/manifest.json', { cache: 'no-cache' });
+        const res = await fetch('images/manifest.json');
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
-          files?: string[];
+          files?: Array<string | PublicImageEntry>;
           logoFile?: string | null;
           projectLogos?: Record<string, string>;
         };
@@ -364,31 +406,9 @@ export function LocalAssetsProvider({ children }: { children: ReactNode }) {
           logoFile: data.logoFile ?? null,
           projectLogos: data.projectLogos ?? {},
         });
-        const files = Array.isArray(data.files) ? data.files.filter((n) => isTileFilename(n)) : [];
-        if (files.length === 0) return;
-
-        const measured = await Promise.all(
-          files.map(async (name, idx) => {
-            const srcUrl = `images/${encodeURIComponent(name)}`;
-            const { code, tier, caption } = parseTileMetadata(name);
-            const metrics = await measureBlobImage(name, srcUrl);
-            return {
-              id: idx,
-              src: srcUrl,
-              alt: name,
-              code,
-              w: metrics.w,
-              h: metrics.h,
-              ratio: metrics.ratio,
-              tier,
-              color: metrics.color,
-              isLight: metrics.isLight,
-              caption,
-            } satisfies PortfolioImage;
-          })
-        );
-        if (!cancelled && measured.length > 0) {
-          setServerPortfolioItems(measured);
+        const items = buildItemsFromManifestEntries(Array.isArray(data.files) ? data.files : []);
+        if (items.length > 0) {
+          setServerPortfolioItems(items);
           setHasServerAssets(true);
         }
       } catch {

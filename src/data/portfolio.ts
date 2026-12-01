@@ -3,6 +3,7 @@ export type TileTier = 'hero' | 'x' | 'l' | 'm' | 's';
 export interface PortfolioImage {
   id: number;
   src: string;
+  thumbSrc?: string;
   alt: string;
   code: string;
   w: number;

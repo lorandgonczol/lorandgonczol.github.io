@@ -255,13 +255,20 @@ function ArchitecturalPlate({
   onHoverProjectButton,
 }: ArchitecturalPlateProps) {
   const { resolveAssetSrc, hasLocalAssets, markServerAssetLoaded } = useLocalAssets();
-  const resolvedSrc = resolveAssetSrc(item.src);
+  const resolvedFullSrc = resolveAssetSrc(item.src);
+  const resolvedThumbSrc = resolveAssetSrc(item.thumbSrc ?? item.src);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const [sampledColor, setSampledColor] = useState<string | null>(null);
+
+  const displaySrc = isActive || thumbFailed ? resolvedFullSrc : resolvedThumbSrc;
 
   useEffect(() => {
+    setThumbFailed(false);
     setImgFailed(false);
-  }, [resolvedSrc]);
+  }, [resolvedFullSrc, resolvedThumbSrc]);
 
+  const effectiveColor = sampledColor ?? item.color;
   const hideAllCaptions = isSmallestTile && !isActive;
   const hideTopMeta = isNarrowMetaHidden && !isActive;
   const hideResolution = item.tier === 'm';
@@ -270,7 +277,7 @@ function ArchitecturalPlate({
     if (!m) return false;
     return (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255 < 0.35;
   };
-  const useDarkText = !isDarkRgb(item.color) && !isActive;
+  const useDarkText = !isDarkRgb(effectiveColor) && !isActive;
   const catStyle = item.caption ? getCategoryColor(item.caption, useDarkText) : null;
   const canShowPill = showCategoryPill && (item.tier === 'hero' || item.tier === 'x');
   const pillVisible = canShowPill && isHovered && !isActive && !isDimmed && !hideAllCaptions;
@@ -287,14 +294,14 @@ function ArchitecturalPlate({
       }`}
       style={{
         backgroundColor:
-          isDarkenedInZoom || isHoverBlurredOut ? '#030403' : isActive ? '#000000' : item.color,
+          isDarkenedInZoom || isHoverBlurredOut ? '#030403' : isActive ? '#000000' : effectiveColor,
       }}
     >
       {/* Architectural drafting surface fallback when real image is not present */}
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(circle at 25% 20%, rgba(255,255,255,0.11), transparent 62%), linear-gradient(155deg, ${item.color} 0%, #0d0e0d 100%)`,
+          background: `radial-gradient(circle at 25% 20%, rgba(255,255,255,0.11), transparent 62%), linear-gradient(155deg, ${effectiveColor} 0%, #0d0e0d 100%)`,
         }}
       >
         <svg
@@ -333,17 +340,51 @@ function ArchitecturalPlate({
       {/* Real image layered over drafting background */}
       {!imgFailed && (
         <img
-          key={resolvedSrc}
-          src={resolvedSrc}
+          key={displaySrc}
+          src={displaySrc}
           alt={item.alt}
           draggable={false}
-          loading="lazy"
+          loading="eager"
           decoding="async"
+          fetchPriority={item.tier === 'hero' || item.tier === 'x' || isActive ? 'high' : 'auto'}
           referrerPolicy="no-referrer"
-          onLoad={() => {
+          onLoad={(e) => {
             if (!hasLocalAssets) markServerAssetLoaded();
+            if (!sampledColor && !hasLocalAssets) {
+              try {
+                const img = e.currentTarget;
+                const canvas = document.createElement('canvas');
+                canvas.width = 12;
+                canvas.height = 12;
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                  ctx.drawImage(img, 0, 0, 12, 12);
+                  const data = ctx.getImageData(0, 0, 12, 12).data;
+                  let r = 0;
+                  let g = 0;
+                  let b = 0;
+                  const count = data.length / 4;
+                  for (let i = 0; i < data.length; i += 4) {
+                    r += data[i];
+                    g += data[i + 1];
+                    b += data[i + 2];
+                  }
+                  setSampledColor(
+                    `rgb(${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)})`
+                  );
+                }
+              } catch {
+                // Keep default color if canvas sampling unavailable
+              }
+            }
           }}
-          onError={() => setImgFailed(true)}
+          onError={() => {
+            if (!isActive && !thumbFailed && resolvedThumbSrc !== resolvedFullSrc) {
+              setThumbFailed(true);
+            } else {
+              setImgFailed(true);
+            }
+          }}
           className={`relative z-20 block h-full w-full pointer-events-none ${
             isActive ? 'object-contain' : 'object-cover object-center'
           }`}
