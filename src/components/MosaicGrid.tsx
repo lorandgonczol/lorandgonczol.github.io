@@ -1837,18 +1837,20 @@ export function MosaicGrid({
           !isFilteredOut &&
           activeCategory === null &&
           activeId === null &&
-          activeProjectCat !== null &&
-          imgData.caption === activeProjectCat;
+          (activeProjectCat !== null || (isTouchFlat && imgData.caption !== null));
         const isHoverBlurredOut =
           !isStacked &&
           !isFilteredOut &&
           activeCategory === null &&
           activeId === null &&
-          activeProjectCat !== null &&
-          imgData.caption !== activeProjectCat;
-        const highlightedColor = isProjectHighlighted && activeProjectCat
-          ? getCategoryColor(activeProjectCat, false).bg
-          : null;
+          hoveredProjectCategory !== null &&
+          imgData.caption !== hoveredProjectCategory;
+        const highlightedColor =
+          isTouchFlat && imgData.caption
+            ? getCategoryColor(imgData.caption, false).bg
+            : isProjectHighlighted && activeProjectCat
+              ? getCategoryColor(activeProjectCat, false).bg
+              : null;
 
         return (
           <button
