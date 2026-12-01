@@ -1831,22 +1831,23 @@ export function MosaicGrid({
         const isNarrowMetaHidden = Boolean(r && r.w < 96);
         const isSmallTile = Boolean(r && (r.w < 110 || r.h < 68));
         const isShortTile = Boolean(r && r.h < 72);
+        const activeProjectCat = hoveredProjectCategory ?? (isTouchFlat && hoveredId !== null ? portfolioItems.find(i => i.id === hoveredId)?.caption ?? null : null);
         const isProjectHighlighted =
           !isStacked &&
           !isFilteredOut &&
           activeCategory === null &&
           activeId === null &&
-          hoveredProjectCategory !== null &&
-          imgData.caption === hoveredProjectCategory;
+          activeProjectCat !== null &&
+          imgData.caption === activeProjectCat;
         const isHoverBlurredOut =
           !isStacked &&
           !isFilteredOut &&
           activeCategory === null &&
           activeId === null &&
-          hoveredProjectCategory !== null &&
-          imgData.caption !== hoveredProjectCategory;
-        const highlightedColor = isProjectHighlighted
-          ? getCategoryColor(hoveredProjectCategory, false).bg
+          activeProjectCat !== null &&
+          imgData.caption !== activeProjectCat;
+        const highlightedColor = isProjectHighlighted && activeProjectCat
+          ? getCategoryColor(activeProjectCat, false).bg
           : null;
 
         return (
@@ -1921,7 +1922,10 @@ export function MosaicGrid({
               isSmallTile={isSmallTile}
               isShortTile={isShortTile}
               onToggleCategory={onToggleCategory}
-              onHoverProjectButton={setHoveredProjectCategory}
+              onHoverProjectButton={(cat) => {
+                setHoveredProjectCategory(cat);
+                if (cat && isTouchFlat) setHoveredId(imgData.id);
+              }}
               isFlatRevealed={isTouchFlat}
               isParallaxEnabled={isParallaxEnabled && !isStacked}
             />

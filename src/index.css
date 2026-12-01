@@ -70,27 +70,32 @@
 }
 
 .parallax-hero-img {
-  transform: scale(1.028) translate3d(calc(var(--plx-x, 0) * 4.5px), calc(var(--plx-y, 0) * 4.5px), 0);
+  transform: scale(1.045) translate3d(calc(var(--plx-x, 0) * 16px), calc(var(--plx-y, 0) * 16px), 0);
   will-change: transform;
 }
 
 .parallax-x-img {
-  transform: scale(1.022) translate3d(calc(var(--plx-x, 0) * 3.2px), calc(var(--plx-y, 0) * 3.2px), 0);
+  transform: scale(1.035) translate3d(calc(var(--plx-x, 0) * 12px), calc(var(--plx-y, 0) * 12px), 0);
   will-change: transform;
 }
 
 .parallax-l-img {
-  transform: scale(1.016) translate3d(calc(var(--plx-x, 0) * 2px), calc(var(--plx-y, 0) * 2px), 0);
+  transform: scale(1.025) translate3d(calc(var(--plx-x, 0) * 8px), calc(var(--plx-y, 0) * 8px), 0);
   will-change: transform;
 }
 
 .parallax-logo-mark {
-  transform: translate3d(calc(var(--plx-x, 0) * 4.5px), calc(var(--plx-y, 0) * 3.5px), 0);
+  transform: translate3d(calc(var(--plx-x, 0) * 12px), calc(var(--plx-y, 0) * 10px), 0);
   will-change: transform;
 }
 
 .parallax-glass-glow {
-  transform: translate3d(calc(var(--plx-x, 0) * -6px), calc(var(--plx-y, 0) * -6px), 0);
+  transform: translate3d(calc(var(--plx-x, 0) * -16px), calc(var(--plx-y, 0) * -16px), 0);
+  will-change: transform;
+}
+
+.parallax-hub-box {
+  transform: translate3d(calc(var(--plx-x, 0) * 8px), calc(var(--plx-y, 0) * 8px), 0);
   will-change: transform;
 }
 
@@ -106,7 +111,8 @@
   .parallax-x-img,
   .parallax-l-img,
   .parallax-logo-mark,
-  .parallax-glass-glow {
+  .parallax-glass-glow,
+  .parallax-hub-box {
     transform: none !important;
     will-change: auto;
   }

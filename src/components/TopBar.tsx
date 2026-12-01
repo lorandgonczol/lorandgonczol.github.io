@@ -244,6 +244,8 @@ export function TopBar({
           height: `${tileH}px`,
         }}
         className={`nav-tile fixed z-[80] hidden overflow-hidden rounded-[14px] select-none transition-[left,top,width,height,transform,opacity,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] min-[640px]:block ${
+          isParallaxEnabled ? 'parallax-hub-box' : ''
+        } ${
           isZoomed
             ? 'pointer-events-none scale-95 opacity-0'
             : isHubOpen
