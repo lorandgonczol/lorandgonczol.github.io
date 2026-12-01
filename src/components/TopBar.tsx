@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocalAssets } from '../context/LocalAssetsContext';
 import { SOCIAL_LINKS } from '../data/cv';
 import { type ReservedRect } from '../data/portfolio';
-import { LogoStarfield } from './LogoStarfield';
 
 interface TopBarProps {
   isMenuOpen: boolean;
@@ -32,7 +31,6 @@ export function TopBar({
   reservedRect = null,
   isZoomed,
 }: TopBarProps) {
-  const mobileLogoTileRef = useRef<HTMLDivElement | null>(null);
   const desktopHubRef = useRef<HTMLDivElement | null>(null);
   const { resolveAssetSrc, markServerAssetLoaded, hasLocalAssets } = useLocalAssets();
   const logoSrc = resolveAssetSrc('images/logo_gl.svg');
@@ -139,7 +137,6 @@ export function TopBar({
         className="fixed top-[6px] right-[6px] left-[6px] z-[80] flex h-[56px] gap-[6px] min-[821px]:hidden"
       >
         <div
-          ref={mobileLogoTileRef}
           onClick={onResetZoom}
           role="button"
           tabIndex={0}
@@ -152,17 +149,39 @@ export function TopBar({
           aria-label="Loránd Gönczöl Home"
           className="nav-tile nav-logo relative flex flex-1 items-center justify-start overflow-hidden rounded-[14px] bg-black px-[14px] text-[#f4f4f2] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)] transition-colors duration-200 hover:bg-[#0b0d0b] hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.45)] focus-visible:outline-2 focus-visible:outline-white"
         >
-          <LogoStarfield containerRef={mobileLogoTileRef} paused={isMenuOpen} />
+          {/* Delicate liquid glass ambient glow */}
+          <div
+            className="pointer-events-none absolute inset-0 rounded-[inherit]"
+            style={{
+              background:
+                'radial-gradient(circle at 18% 50%, rgba(255,255,255,0.055) 0%, rgba(255,255,255,0.012) 45%, transparent 72%)',
+            }}
+          />
 
           {isMenuOpen ? (
             <span className="font-archivo-wide relative z-30 inline-block whitespace-nowrap text-[18px] leading-none tracking-[-0.02em] text-[#f4f4f2]">
               LORÁND GÖNCZÖL
             </span>
           ) : (
-            <div className="relative z-30 flex items-center justify-start">
+            <div
+              className="relative z-30 flex items-center justify-start opacity-90"
+              style={{
+                filter:
+                  'brightness(0) invert(1) drop-shadow(0 0 5px rgba(255,255,255,0.24)) drop-shadow(0 1px 1.5px rgba(255,255,255,0.14))',
+              }}
+            >
               {renderLogoMark()}
             </div>
           )}
+
+          {/* Subtle liquid glass surface sheen */}
+          <div
+            className="pointer-events-none absolute inset-0 z-35 rounded-[inherit]"
+            style={{
+              background:
+                'linear-gradient(135deg, rgba(255,255,255,0.07) 0%, transparent 48%, rgba(255,255,255,0.025) 100%)',
+            }}
+          />
         </div>
 
         <button

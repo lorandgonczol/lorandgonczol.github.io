@@ -31,6 +31,43 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Generate fast mosaic thumbnails
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+          python3 - <<'EOF'
+          import os
+          from PIL import Image, ImageOps
+
+          src_dir = "public/images"
+          thumb_dir = os.path.join(src_dir, "thumbs")
+          os.makedirs(thumb_dir, exist_ok=True)
+
+          for name in os.listdir(src_dir):
+              if not name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                  continue
+              if not name[0].isalpha():
+                  continue
+              src_path = os.path.join(src_dir, name)
+              if not os.path.isfile(src_path):
+                  continue
+              dst_path = os.path.join(thumb_dir, name)
+              try:
+                  with Image.open(src_path) as im:
+                      im = ImageOps.exif_transpose(im)
+                      if im.mode in ("RGBA", "P") and name.lower().endswith((".jpg", ".jpeg")):
+                          im = im.convert("RGB")
+                      max_side = 1100 if name[0].upper() in ("H", "X") else 560
+                      im.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+                      save_kwargs = {"optimize": True}
+                      if name.lower().endswith((".jpg", ".jpeg")):
+                          save_kwargs["quality"] = 80
+                          save_kwargs["progressive"] = True
+                      im.save(dst_path, **save_kwargs)
+              except Exception as exc:
+                  print(f"Skipping thumb for {name}: {exc}")
+          EOF
+
       - name: Build site
         run: npm run build
 

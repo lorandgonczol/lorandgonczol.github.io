@@ -351,23 +351,32 @@ export function buildGridModel(
     return { cols: 1, rows: 1, placed: [], reserved: null };
   }
 
-  const weighted = items.map((img) => ({
-    ...img,
-    weight: TIER_WEIGHT[img.tier] ?? 1.0,
-  }));
+  const minDim = Math.min(W, H);
+  const weightPower = minDim < 500 ? 0.55 : minDim < 750 ? 0.8 : 1.0;
+  const weighted = items.map((img) => {
+    const baseW = TIER_WEIGHT[img.tier] ?? 1.0;
+    return {
+      ...img,
+      weight: weightPower === 1.0 ? baseW : Math.pow(baseW, weightPower),
+    };
+  });
   const totalWeight = weighted.reduce((s, it) => s + it.weight, 0);
   const screenRatio = W / Math.max(1, H);
-  const minDim = Math.min(W, H);
-  const density = minDim < 500 ? 15 : minDim < 900 ? 19 : 22;
+  const density = minDim < 500 ? 8.5 : minDim < 900 ? 15 : 20;
   const shouldReserve = reserveTopCenterSquare && W > 820 && items.length >= 4;
 
   const heroItems = weighted.filter((t) => t.tier === 'hero');
   const heroRatio = heroItems.length > 0 ? heroItems[0].ratio : 2.0;
   const reservedWeight = shouldReserve ? TIER_WEIGHT.hero / Math.max(1.2, heroRatio) : 0;
 
-  const targetCells = Math.max((weighted.length + (shouldReserve ? 2 : 0)) * density, 220);
-  const rows = Math.max(10, Math.round(Math.sqrt(targetCells / screenRatio)));
-  const cols = Math.max(8, Math.round(rows * screenRatio));
+  const minNeededCells = Math.ceil((weighted.length + (shouldReserve ? 4 : 0)) * 5.2);
+  const targetCells = Math.max((weighted.length + (shouldReserve ? 2 : 0)) * density, minNeededCells, 220);
+  // Keep average column width >= ~22px on narrow viewports so 2-col tiles stay >= ~42px wide
+  const maxColsForWidth = Math.max(10, Math.floor((W + GAP) / 26));
+  const rawRows = Math.max(10, Math.round(Math.sqrt(targetCells / screenRatio)));
+  const rawCols = Math.max(8, Math.round(rawRows * screenRatio));
+  const cols = Math.min(rawCols, maxColsForWidth);
+  const rows = Math.max(rawRows, Math.ceil(minNeededCells / cols));
 
   const cellW = (W - GAP * (cols - 1)) / cols;
   const cellH = (H - GAP * (rows - 1)) / rows;
@@ -403,13 +412,23 @@ export function buildGridModel(
   // Reconcile cell budget strictly against actual non-reserved grid area so tiles don't get starved into narrow slivers
   unitsPerWeight = Math.max(1, cols * rows - reservedCells) / Math.max(0.1, totalWeight);
 
-  // Measure common hero dimensions: large and commanding, matching hero ratio
-  const heroAreaCells = Math.max(14, TIER_WEIGHT.hero * unitsPerWeight);
-  const heroC = Math.max(5, Math.min(cols - 4, Math.round(Math.sqrt(heroAreaCells * (heroRatio / cellRatio)))));
-  const heroR = Math.max(3, Math.min(rows - 4, Math.round((heroC * cellRatio) / heroRatio)));
+  // Measure common hero dimensions: match reserved top-center square height when present so Phase A needs minimal track distortion
+  const weightedHero = heroItems[0]?.weight ?? TIER_WEIGHT.hero;
+  const heroAreaCells = reserved
+    ? Math.max(14, (reserved.r * (cellH + GAP) - GAP) * ((reserved.r * (cellH + GAP) - GAP) * heroRatio) / Math.max(1, cellW * cellH))
+    : Math.max(14, weightedHero * unitsPerWeight);
+  const targetHeroRowCount = reserved
+    ? Math.max(3, Math.min(rows - 4, reserved.r))
+    : Math.max(3, Math.min(rows - 4, Math.round(Math.sqrt(heroAreaCells / Math.max(0.5, heroRatio / cellRatio)))));
+  const heroC = reserved
+    ? Math.max(5, Math.min(cols - 6, Math.round((targetHeroRowCount * cellH * heroRatio) / Math.max(1, cellW))))
+    : Math.max(5, Math.min(cols - 4, Math.round(Math.sqrt(heroAreaCells * (heroRatio / cellRatio)))));
+  const heroR = reserved
+    ? targetHeroRowCount
+    : Math.max(3, Math.min(rows - 4, Math.round((heroC * cellRatio) / heroRatio)));
 
-  const minC = cols >= 12 ? 2 : 1;
-  const minR = rows >= 10 ? 2 : 1;
+  const minC = cols >= 10 ? 2 : 1;
+  const minR = rows >= 8 ? 2 : 1;
 
   const tiles = weighted.map((it) => {
     if (it.tier === 'hero') {
@@ -507,7 +526,7 @@ export function buildGridModel(
     [heroes, xList, lList, mList, sList].forEach((list) => shuffleList(list, rand));
   }
 
-  // Corner exclusion: H tiles must NEVER be in any of the 4 corners
+  // Corner exclusion & slice alignment: H tiles never sit in corners and never leave razor-thin 1-2 col traps beside edges/reserved
   const isNearCorner = (x: number, y: number, gw: number, gh: number): boolean => {
     const touchesLeft = x <= 1;
     const touchesRight = x + gw >= cols - 1;
@@ -516,12 +535,39 @@ export function buildGridModel(
     return (touchesLeft || touchesRight) && (touchesTop || touchesBottom);
   };
 
+  const leavesThinHeroMargin = (x: number, y: number, gw: number, gh: number): boolean => {
+    if (x > 0 && x < minC) return true;
+    if (cols - (x + gw) > 0 && cols - (x + gw) < minC) return true;
+    if (y > 0 && y < minR) return true;
+    if (rows - (y + gh) > 0 && rows - (y + gh) < minR) return true;
+    if (reserved) {
+      // Never straddle across reserved bottom boundary vertically when partially overlapping rows 0..reserved.r-1
+      if (y < reserved.r && y + gh > reserved.r) return true;
+      // Leave either 0 or >= minC columns between hero and reserved slot on rows 0..reserved.r-1
+      if (y < reserved.r) {
+        if (x + gw < reserved.gx && reserved.gx - (x + gw) < minC) return true;
+        if (x > reserved.gx + reserved.c && x - (reserved.gx + reserved.c) < minC) return true;
+      }
+    }
+    return false;
+  };
+
   const validHeroPositions: Array<{ x: number; y: number }> = [];
   for (let y = 0; y <= rows - heroR; y++) {
     for (let x = 0; x <= cols - heroC; x++) {
       if (isNearCorner(x, y, heroC, heroR)) continue;
+      if (leavesThinHeroMargin(x, y, heroC, heroR)) continue;
       if (!canPlace(x, y, heroC, heroR)) continue;
       validHeroPositions.push({ x, y });
+    }
+  }
+  if (validHeroPositions.length === 0) {
+    for (let y = 0; y <= rows - heroR; y++) {
+      for (let x = 0; x <= cols - heroC; x++) {
+        if (isNearCorner(x, y, heroC, heroR)) continue;
+        if (!canPlace(x, y, heroC, heroR)) continue;
+        validHeroPositions.push({ x, y });
+      }
     }
   }
 
@@ -713,14 +759,29 @@ export function buildGridModel(
     }
   }
 
-  // Pass 2: Sweep any clean rectangular adjacency into empty cells (non-hero first, then hero if trapped)
-  const runSweep = (allowHero: boolean) => {
+  // Pass 2: Sweep any clean rectangular adjacency into empty cells (guarding against ribbon slivers when possible)
+  const tileAspect = (gw: number, gh: number) => {
+    const pw = gw * cellW + (gw - 1) * GAP;
+    const ph = gh * cellH + (gh - 1) * GAP;
+    return pw / Math.max(1, ph);
+  };
+
+  const runSweep = (allowHero: boolean, guardRibbons = true) => {
     let sweep = true;
     while (sweep) {
       sweep = false;
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
           if (owner[y][x] !== -1) continue;
+          let bestCandidate: {
+            pIdx: number;
+            nx0: number;
+            ny0: number;
+            nw: number;
+            nh: number;
+            penalty: number;
+          } | null = null;
+
           for (let pIdx = 0; pIdx < placed.length; pIdx++) {
             const neighbor = placed[pIdx];
             if (!allowHero && neighbor.tier === 'hero') continue;
@@ -733,6 +794,9 @@ export function buildGridModel(
             const ny0 = Math.min(neighbor.gy, y);
             const nx1 = Math.max(neighbor.gx + neighbor.c - 1, x);
             const ny1 = Math.max(neighbor.gy + neighbor.r - 1, y);
+            const nw = nx1 - nx0 + 1;
+            const nh = ny1 - ny0 + 1;
+
             let clear = true;
             for (let yy = ny0; yy <= ny1 && clear; yy++) {
               for (let xx = nx0; xx <= nx1; xx++) {
@@ -742,22 +806,38 @@ export function buildGridModel(
                 }
               }
             }
-            if (clear) {
-              neighbor.gx = nx0;
-              neighbor.gy = ny0;
-              neighbor.c = nx1 - nx0 + 1;
-              neighbor.r = ny1 - ny0 + 1;
-              occupy(nx0, ny0, neighbor.c, neighbor.r, pIdx);
-              sweep = true;
-              break;
+            if (!clear) continue;
+
+            const oldAr = tileAspect(neighbor.c, neighbor.r);
+            const newAr = tileAspect(nw, nh);
+            const maxAllowedAr = Math.max(3.6, neighbor.ratio * 1.25);
+            const minAllowedAr = Math.min(0.4, neighbor.ratio * 0.65);
+            const worsensExtreme = (newAr > maxAllowedAr && newAr > oldAr) || (newAr < minAllowedAr && newAr < oldAr);
+            if (guardRibbons && worsensExtreme) continue;
+
+            const targetRatio = neighbor.isSquare ? 1.0 : neighbor.ratio;
+            const penalty = Math.abs(Math.log(newAr / Math.max(0.2, targetRatio))) + (nw < minC || nh < minR ? -2 : 0);
+            if (!bestCandidate || penalty < bestCandidate.penalty) {
+              bestCandidate = { pIdx, nx0, ny0, nw, nh, penalty };
             }
+          }
+
+          if (bestCandidate) {
+            const n = placed[bestCandidate.pIdx];
+            n.gx = bestCandidate.nx0;
+            n.gy = bestCandidate.ny0;
+            n.c = bestCandidate.nw;
+            n.r = bestCandidate.nh;
+            occupy(bestCandidate.nx0, bestCandidate.ny0, n.c, n.r, bestCandidate.pIdx);
+            sweep = true;
+            break;
           }
         }
       }
     }
   };
 
-  runSweep(false);
+  runSweep(false, true);
 
   const countEmpty = (): number => {
     let n = 0;
@@ -898,8 +978,8 @@ export function buildGridModel(
               ? false
               : newBc < minC ||
                 newBr < minR ||
-                (approxRatio < 0.42 && blocker.ratio >= 0.7) ||
-                (approxRatio > 4.6 && blocker.ratio < 3.0);
+                (approxRatio < 0.45 && blocker.ratio >= 0.7) ||
+                (approxRatio > 3.9 && blocker.ratio < 2.8);
             if (newBc < 1 || newBr < 1 || tooNarrow) {
               valid = false;
               break;
@@ -939,7 +1019,7 @@ export function buildGridModel(
             neighbor.c = nx1 - nx0 + 1;
             neighbor.r = ny1 - ny0 + 1;
             occupy(nx0, ny0, neighbor.c, neighbor.r, pIdx);
-            runSweep(allowHero);
+            runSweep(allowHero, !allowThinFallback);
             if (countEmpty() < before) {
               return true;
             }
@@ -951,7 +1031,7 @@ export function buildGridModel(
     return false;
   };
 
-  const tryResolveGap = (allowHero: boolean, allowThinFallback = false): boolean => {
+  const tryResolveGap = (allowHero: boolean, allowThinFallback = false, keepMinDims = false): boolean => {
     const beforeEmpty = countEmpty();
     if (beforeEmpty === 0) return false;
 
@@ -1024,15 +1104,17 @@ export function buildGridModel(
             const nRatio = (neighbor.c * cellW) / Math.max(1, neighbor.r * cellH);
             const tooNarrow = allowThinFallback
               ? false
-              : neighbor.c < minC ||
-                neighbor.r < minR ||
-                (nRatio < 0.42 && neighbor.ratio >= 0.7) ||
-                (nRatio > 4.6 && neighbor.ratio < 3.0);
+              : keepMinDims
+                ? neighbor.c < minC || neighbor.r < minR
+                : neighbor.c < minC ||
+                  neighbor.r < minR ||
+                  (nRatio < 0.45 && neighbor.ratio >= 0.7) ||
+                  (nRatio > 3.9 && neighbor.ratio < 2.8);
             if (tooNarrow) {
               restoreGrid(snap);
               continue;
             }
-            runSweep(allowHero);
+            runSweep(allowHero, !allowThinFallback);
             for (let k = 0; k < 4; k++) {
               if (!tryCaseAOnce(allowHero, allowThinFallback)) break;
             }
@@ -1048,18 +1130,298 @@ export function buildGridModel(
   };
 
   for (let iter = 0; iter < 180; iter++) {
-    if (!tryResolveGap(false, false)) break;
-    runSweep(false);
+    if (!tryResolveGap(false, false, false)) break;
+    runSweep(false, true);
   }
-  runSweep(false);
+  runSweep(false, true);
 
-  // Fallback cleanup if any pockets remained blocked by anti-sliver constraints
+  // Secondary pass: keep 2x2 minimum tracks strictly, relaxing aspect limit slightly
   if (countEmpty() > 0) {
     for (let iter = 0; iter < 80; iter++) {
-      if (!tryResolveGap(false, true)) break;
-      runSweep(false);
+      if (!tryResolveGap(false, false, true)) break;
+      runSweep(false, false);
     }
-    runSweep(false);
+    runSweep(false, false);
+  }
+
+  // Fallback cleanup if any pockets remained blocked by strict constraints
+  if (countEmpty() > 0) {
+    for (let iter = 0; iter < 80; iter++) {
+      if (!tryResolveGap(false, true, false)) break;
+      runSweep(false, false);
+    }
+    runSweep(false, false);
+  }
+
+  // Pass 4: Anti-sliver edge transfer & aspect normalization (zero-gap preserving)
+  const isSliverTile = (p: GridPlacement) => {
+    if (p.tier === 'hero') return false;
+    if (p.c < minC || p.r < minR) return true;
+    const ar = tileAspect(p.c, p.r);
+    const maxAr = Math.max(3.6, p.ratio * 1.25);
+    const minAr = Math.min(0.42, p.ratio * 0.68);
+    return ar > maxAr || ar < minAr;
+  };
+
+  const sliverSeverity = (p: GridPlacement) => {
+    if (p.tier === 'hero') return 0;
+    let s = 0;
+    if (p.c < minC) s += 100 * (minC - p.c);
+    if (p.r < minR) s += 100 * (minR - p.r);
+    const ar = tileAspect(p.c, p.r);
+    if (ar > 3.6 && ar > p.ratio * 1.25) s += (ar - 3.6) * 4;
+    if (ar < 0.42 && ar < p.ratio * 0.68) s += (0.42 / Math.max(0.05, ar) - 1) * 4;
+    return s;
+  };
+
+  const tryEdgeTransfer = (pIdx: number, dir: 'right' | 'left' | 'down' | 'up'): boolean => {
+    const p = placed[pIdx];
+    const edgeCoords: number[] = [];
+    if (dir === 'right') {
+      const ex = p.gx + p.c;
+      if (ex >= cols) return false;
+      for (let yy = p.gy; yy < p.gy + p.r; yy++) edgeCoords.push(owner[yy][ex]);
+    } else if (dir === 'left') {
+      const ex = p.gx - 1;
+      if (ex < 0) return false;
+      for (let yy = p.gy; yy < p.gy + p.r; yy++) edgeCoords.push(owner[yy][ex]);
+    } else if (dir === 'down') {
+      const ey = p.gy + p.r;
+      if (ey >= rows) return false;
+      for (let xx = p.gx; xx < p.gx + p.c; xx++) edgeCoords.push(owner[ey][xx]);
+    } else {
+      const ey = p.gy - 1;
+      if (ey < 0) return false;
+      for (let xx = p.gx; xx < p.gx + p.c; xx++) edgeCoords.push(owner[ey][xx]);
+    }
+
+    const neighborIds = Array.from(new Set(edgeCoords));
+    if (neighborIds.some((id) => id < 0)) return false;
+
+    for (const nId of neighborIds) {
+      const nb = placed[nId];
+      if (nb.tier === 'hero') return false;
+      if (dir === 'right' || dir === 'left') {
+        if (nb.gy < p.gy || nb.gy + nb.r > p.gy + p.r) return false;
+        if (dir === 'right' && nb.gx !== p.gx + p.c) return false;
+        if (dir === 'left' && nb.gx + nb.c !== p.gx) return false;
+        if (nb.c - 1 < minC) return false;
+      } else {
+        if (nb.gx < p.gx || nb.gx + nb.c > p.gx + p.c) return false;
+        if (dir === 'down' && nb.gy !== p.gy + p.r) return false;
+        if (dir === 'up' && nb.gy + nb.r !== p.gy) return false;
+        if (nb.r - 1 < minR) return false;
+      }
+    }
+
+    const snap = snapshotGrid();
+    const beforeCost =
+      sliverSeverity(p) + neighborIds.reduce((sum, id) => sum + sliverSeverity(placed[id]), 0);
+
+    if (dir === 'right') {
+      for (const nId of neighborIds) {
+        const nb = placed[nId];
+        for (let yy = nb.gy; yy < nb.gy + nb.r; yy++) owner[yy][nb.gx] = pIdx;
+        nb.gx += 1;
+        nb.c -= 1;
+      }
+      p.c += 1;
+    } else if (dir === 'left') {
+      for (const nId of neighborIds) {
+        const nb = placed[nId];
+        for (let yy = nb.gy; yy < nb.gy + nb.r; yy++) owner[yy][nb.gx + nb.c - 1] = pIdx;
+        nb.c -= 1;
+      }
+      p.gx -= 1;
+      p.c += 1;
+    } else if (dir === 'down') {
+      for (const nId of neighborIds) {
+        const nb = placed[nId];
+        for (let xx = nb.gx; xx < nb.gx + nb.c; xx++) owner[nb.gy][xx] = pIdx;
+        nb.gy += 1;
+        nb.r -= 1;
+      }
+      p.r += 1;
+    } else {
+      for (const nId of neighborIds) {
+        const nb = placed[nId];
+        for (let xx = nb.gx; xx < nb.gx + nb.c; xx++) owner[nb.gy + nb.r - 1][xx] = pIdx;
+        nb.r -= 1;
+      }
+      p.gy -= 1;
+      p.r += 1;
+    }
+
+    const afterCost =
+      sliverSeverity(p) + neighborIds.reduce((sum, id) => sum + sliverSeverity(placed[id]), 0);
+    const worsenedNeighborToSliver = neighborIds.some((id) => isSliverTile(placed[id]) && sliverSeverity(placed[id]) > 0);
+    if (afterCost < beforeCost - 0.5 && !worsenedNeighborToSliver) {
+      return true;
+    }
+    restoreGrid(snap);
+    return false;
+  };
+
+  for (let pass = 0; pass < 40; pass++) {
+    let improved = false;
+    const candidates = placed
+      .map((p, idx) => ({ idx, sev: sliverSeverity(p) }))
+      .filter((item) => item.sev > 0)
+      .sort((a, b) => b.sev - a.sev);
+    if (candidates.length === 0) break;
+
+    for (const { idx } of candidates) {
+      const p = placed[idx];
+      const ar = tileAspect(p.c, p.r);
+      const dirs: Array<'right' | 'left' | 'down' | 'up'> =
+        p.c < minC || ar < 0.5 ? ['right', 'left', 'down', 'up'] : ['down', 'up', 'right', 'left'];
+      for (const dir of dirs) {
+        if (tryEdgeTransfer(idx, dir)) {
+          improved = true;
+          break;
+        }
+      }
+      if (improved) break;
+    }
+    if (!improved) break;
+  }
+
+  // Pass 4b: Relocate any surviving sliver (1-track or ribbon) by letting neighbors absorb it and splitting the largest non-hero tile
+  const triedRelocIds = new Set<number>();
+  for (let reloc = 0; reloc < 24; reloc++) {
+    const candidates = placed
+      .map((p, idx) => ({ idx, sev: sliverSeverity(p) }))
+      .filter((item) => item.sev > 0 && !triedRelocIds.has(placed[item.idx].id))
+      .sort((a, b) => b.sev - a.sev);
+    if (candidates.length === 0) break;
+
+    let movedAny = false;
+    for (const { idx: worstIdx } of candidates) {
+      const sliver = placed[worstIdx];
+      triedRelocIds.add(sliver.id);
+      const origSnap = snapshotGrid();
+      for (let yy = sliver.gy; yy < sliver.gy + sliver.r; yy++) {
+        for (let xx = sliver.gx; xx < sliver.gx + sliver.c; xx++) {
+          owner[yy][xx] = -1;
+        }
+      }
+      // Temporarily park sliver out of bounds while neighbors absorb its pocket
+      sliver.gx = -1;
+      sliver.gy = -1;
+      sliver.c = 0;
+      sliver.r = 0;
+
+      runSweep(false, true);
+      for (let k = 0; k < 20 && countEmpty() > 0; k++) {
+        if (!tryResolveGap(false, false, true)) break;
+        runSweep(false, false);
+      }
+      if (countEmpty() > 0) {
+        runSweep(false, false);
+        for (let k = 0; k < 20 && countEmpty() > 0; k++) {
+          if (!tryResolveGap(false, true, false)) break;
+          runSweep(false, false);
+        }
+      }
+      if (countEmpty() > 0) {
+        restoreGrid(origSnap);
+        continue;
+      }
+
+      // Find best oversized non-hero donor tile that can split cleanly into two healthy tiles (>= minC x minR each)
+      let bestDonorIdx = -1;
+      let bestSplitVertical = true;
+      let bestScore = -Infinity;
+
+      for (let dIdx = 0; dIdx < placed.length; dIdx++) {
+        if (dIdx === worstIdx) continue;
+        const d = placed[dIdx];
+        if (d.tier === 'hero') continue;
+
+        if (d.c >= minC * 2 && d.r >= minR) {
+          const halfA = Math.floor(d.c / 2);
+          const halfB = d.c - halfA;
+          if (halfA >= minC && halfB >= minC) {
+            const arA = tileAspect(halfA, d.r);
+            const arB = tileAspect(halfB, d.r);
+            if (arA >= 0.38 && arA <= 3.8 && arB >= 0.38 && arB <= 3.8) {
+              const sc = d.c * d.r - Math.abs(Math.log(arB / Math.max(0.2, sliver.ratio))) * 8;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestDonorIdx = dIdx;
+                bestSplitVertical = true;
+              }
+            }
+          }
+        }
+        if (d.r >= minR * 2 && d.c >= minC) {
+          const halfA = Math.floor(d.r / 2);
+          const halfB = d.r - halfA;
+          if (halfA >= minR && halfB >= minR) {
+            const arA = tileAspect(d.c, halfA);
+            const arB = tileAspect(d.c, halfB);
+            if (arA >= 0.38 && arA <= 3.8 && arB >= 0.38 && arB <= 3.8) {
+              const sc = d.c * d.r - Math.abs(Math.log(arB / Math.max(0.2, sliver.ratio))) * 8;
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestDonorIdx = dIdx;
+                bestSplitVertical = false;
+              }
+            }
+          }
+        }
+      }
+
+      if (bestDonorIdx === -1) {
+        restoreGrid(origSnap);
+        continue;
+      }
+
+      const donor = placed[bestDonorIdx];
+      if (bestSplitVertical) {
+        const keepC = Math.ceil(donor.c / 2);
+        const giveC = donor.c - keepC;
+        sliver.gx = donor.gx + keepC;
+        sliver.gy = donor.gy;
+        sliver.c = giveC;
+        sliver.r = donor.r;
+        donor.c = keepC;
+        occupy(donor.gx, donor.gy, donor.c, donor.r, bestDonorIdx);
+        occupy(sliver.gx, sliver.gy, sliver.c, sliver.r, worstIdx);
+      } else {
+        const keepR = Math.ceil(donor.r / 2);
+        const giveR = donor.r - keepR;
+        sliver.gx = donor.gx;
+        sliver.gy = donor.gy + keepR;
+        sliver.c = donor.c;
+        sliver.r = giveR;
+        donor.r = keepR;
+        occupy(donor.gx, donor.gy, donor.c, donor.r, bestDonorIdx);
+        occupy(sliver.gx, sliver.gy, sliver.c, sliver.r, worstIdx);
+      }
+      movedAny = true;
+      break;
+    }
+    if (!movedAny) break;
+  }
+
+  for (let pass = 0; pass < 16; pass++) {
+    let improved = false;
+    const candidates = placed
+      .map((p, idx) => ({ idx, sev: sliverSeverity(p) }))
+      .filter((item) => item.sev > 0)
+      .sort((a, b) => b.sev - a.sev);
+    if (candidates.length === 0) break;
+    for (const { idx } of candidates) {
+      for (const dir of ['right', 'left', 'down', 'up'] as const) {
+        if (tryEdgeTransfer(idx, dir)) {
+          improved = true;
+          break;
+        }
+      }
+      if (improved) break;
+    }
+    if (!improved) break;
   }
 
   return { cols, rows, placed, reserved };
@@ -1308,10 +1670,10 @@ export function computeLayout(
 
   if (heroPlacements.length > 0 && activeTarget === null) {
     const heroRatio = heroPlacements[0].ratio || 2.0;
-    const minColTrack = Math.max(12, (availW / cols) * 0.55);
-    const minRowTrack = Math.max(12, (availH / rows) * 0.55);
-    const minRatioColTrack = Math.max(8, (availW / cols) * 0.4);
-    const minRatioRowTrack = Math.max(8, (availH / rows) * 0.4);
+    const minColTrack = Math.max(18, (availW / cols) * 0.68);
+    const minRowTrack = Math.max(18, (availH / rows) * 0.68);
+    const minRatioColTrack = Math.max(16, (availW / cols) * 0.6);
+    const minRatioRowTrack = Math.max(16, (availH / rows) * 0.6);
     const targetHeroH = reserved ? squareSize : baseMeasuredHeroH;
 
     // Phase A: converge all H tiles toward uniform targetHeroH & targetHeroW
